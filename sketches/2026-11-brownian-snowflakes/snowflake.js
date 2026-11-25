@@ -75,9 +75,11 @@ class Snowflake {
   }
 
   // Draw all particles 12 times (6 rotations, each mirrored) for symmetry
-  show() {
+  // dx, dy: optional offset for where it's drawn (used for swaying); the
+  // snowflake itself doesn't move
+  show(dx = 0, dy = 0) {
     push();
-    translate(this.x, this.y);
+    translate(this.x + dx, this.y + dy);
     rotate(PI / 6);
 
     for (let i = 0; i < 6; i++) {

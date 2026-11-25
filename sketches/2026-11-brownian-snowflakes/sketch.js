@@ -8,18 +8,36 @@
 // a wide one. The grid then keeps going to fill the longer side.
 const GRID_COUNT = 6;
 
-// Particle radius as a fraction of the snowflake's radius. Because it's a
-// fraction, snowflakes keep the same look and detail when GRID_COUNT changes.
-// It shrinks from left to right, so snowflakes on the right have smaller
-// particles and more detail.
-const PARTICLE_SCALE_LEFT = 0.035;
-const PARTICLE_SCALE_RIGHT = 0.008;
+// Particle radius as a fraction of the snowflake's radius (the particle
+// scale, s). Because it's a fraction, snowflakes keep the same look and detail
+// when GRID_COUNT changes. Set on the same log scale as the analysis page,
+// -log10(s): each snowflake gets a value between SCALE_LOG_MIN and
+// SCALE_LOG_MAX from Perlin noise at its grid column and row, so neighboring
+// snowflakes are similar and the pattern lines up with the grid (it doesn't
+// change over time or with the window size). Higher values = smaller
+// particles, more detail. 1.33 is s = 0.047 and 1.56 is s = 0.028.
+// SCALE_NOISE_SCALE sets how quickly it changes from one snowflake to the
+// next: smaller means bigger, smoother patches.
+const SCALE_LOG_MIN = 1.33;
+const SCALE_LOG_MAX = 1.56;
+const SCALE_NOISE_SCALE = 0.35;
 
 // How far particles jiggle sideways each step, in particle radii
-// (the original was 1.5). It shrinks from top to bottom, so snowflakes
-// near the bottom wander less and grow straighter, spikier arms.
-const JITTER_TOP = 1.5;
-const JITTER_BOTTOM = 0.5;
+// (the original was 1.5). The same for every snowflake.
+const JITTER = 1.83;
+
+// Growth speed: each frame, every snowflake has a GROW_CHANCE chance of
+// adding a particle (0.1 = 10%, so on average 10x slower than every frame).
+// Snowflakes grow at different moments, and the sketch still draws at full
+// speed, so later animation stays smooth.
+const GROW_CHANCE = 0.1;
+
+// Sway: each snowflake drifts gently around its spot, following Perlin noise
+// that moves over time. The noise is read at the snowflake's grid position,
+// so neighbors sway together, like a breeze moving across the grid.
+const SWAY = 0.04;          // how far, as a fraction of the snowflake's radius
+const SWAY_SPEED = 0.004;   // how fast the sway changes, per frame
+const SWAY_SPREAD = 0.3;    // how differently neighbors sway (smaller = more in step)
 
 // Colors (hex codes, like in CSS)
 const BACKGROUND = '#ECE4D4';   // linen / oat
@@ -84,14 +102,17 @@ function setup() {
       if (x + radius < 0 || x - radius > width) continue;
       if (y + radius < 0 || y - radius > height) continue;
 
-      // Blend the settings based on where this snowflake is on the canvas.
-      // constrain() keeps the cut-off edge snowflakes within the range.
-      let across = constrain(x / width, 0, 1);   // 0 = left edge, 1 = right edge
-      let down = constrain(y / height, 0, 1);    // 0 = top edge, 1 = bottom edge
-      let particleScale = lerp(PARTICLE_SCALE_LEFT, PARTICLE_SCALE_RIGHT, across);
-      let jitter = lerp(JITTER_TOP, JITTER_BOTTOM, down);
+      // Particle scale from static Perlin noise at this snowflake's grid
+      // position. p5's noise mostly stays between 0.3 and 0.7, so that band
+      // is stretched to cover the whole range.
+      let n = noise(col * SCALE_NOISE_SCALE, row * SCALE_NOISE_SCALE);
+      let t = constrain(map(n, 0.3, 0.7, 0, 1), 0, 1);
+      let particleScale = pow(10, -lerp(SCALE_LOG_MIN, SCALE_LOG_MAX, t));   // s = 10^-(log value)
 
-      snowflakes.push(new Snowflake(x, y, radius, pickColor(), particleScale, jitter));
+      let s = new Snowflake(x, y, radius, pickColor(), particleScale, JITTER);
+      s.col = col;   // grid position, for the sway noise
+      s.row = row;
+      snowflakes.push(s);
     }
   }
 }
@@ -99,15 +120,16 @@ function setup() {
 function draw() {
   background(BACKGROUND);
 
-  let allDone = true;
+  let t = frameCount * SWAY_SPEED;
   for (let s of snowflakes) {
-    s.update();
-    s.show();
-    if (!s.done) allDone = false;
-  }
+    if (random() < GROW_CHANCE) s.update();   // about 10% of snowflakes grow each frame
 
-  if (allDone) {
-    noLoop();
-    console.log('all snowflakes completed');
+    // Sway: two noise values (x and y, read far apart so they move
+    // independently) turned into an offset of up to SWAY x radius
+    let nx = noise(s.col * SWAY_SPREAD, s.row * SWAY_SPREAD, t);
+    let ny = noise(s.col * SWAY_SPREAD + 500, s.row * SWAY_SPREAD + 500, t);
+    let reach = SWAY * s.radius;
+    s.show((nx - 0.5) * 2 * reach, (ny - 0.5) * 2 * reach);
   }
+  // (The sketch keeps drawing after growth finishes, so the sway continues.)
 }

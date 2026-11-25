@@ -17,6 +17,10 @@
 - Each snowflake now keeps a few stats (update count, total wandering steps, dropped particles) for the analysis page in `sketches/_2026-11-snowflake-analysis/`. The art doesn't use them.
 - Arranged the snowflakes on an isometric (hexagonal) grid instead of a square one: every other row shifts over by half a space, so each snowflake sits evenly between its neighbors, like a honeycomb.
 - Made the grid run past the edges of the canvas, so the snowflakes along the edges are cut off and the pattern looks like it repeats forever. The number of rows now fills the canvas automatically.
+- Narrowed the settings using the analysis results: jitter is now the same for every snowflake (`JITTER` = 1.83), and the particle scale is set on the analysis page's log scale, −log₁₀(s), from 1.33 on the left to 1.56 on the right (`SCALE_LOG_LEFT`, `SCALE_LOG_RIGHT`; s ≈ 0.047 to 0.028), spaced evenly on that scale.
+- Slowed growth down about 10 times (`GROW_CHANCE`): each frame, every snowflake has a 10% chance of adding a particle, so snowflakes grow at different moments instead of all together. The sketch still draws at full speed, so later animation stays smooth.
+- Particle scale now comes from static Perlin noise at each snowflake's grid position, anywhere from 1.33 to 1.56 on the log scale (`SCALE_LOG_MIN`, `SCALE_LOG_MAX`, `SCALE_NOISE_SCALE`), instead of changing from left to right. It's fixed for each snowflake and lines up with the grid, so there are soft patches of chunkier and finer snowflakes. Jitter stays the same (1.83) for every snowflake.
+- Added sway (`SWAY`, `SWAY_SPEED`, `SWAY_SPREAD`): each snowflake drifts gently around its spot, following Perlin noise that moves over time, read at its grid position so neighbors sway together like a breeze. Only where it's drawn moves; growth isn't affected. The sketch now keeps drawing after the snowflakes finish growing, so the sway continues.
 
 ## License
 
