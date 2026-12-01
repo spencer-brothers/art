@@ -23,7 +23,7 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 ### Movement
 - **`SWAY`**: the farthest a snowflake can wander from its spot, in snowflake radii. It follows Perlin noise that changes over time, and only moves where the snowflake is drawn. p5's noise mostly stays near the middle of its range, so most snowflakes wander much less than this. Big values let snowflakes cross each other.
 - **`SWAY_SPEED`**: how fast the sway changes, per frame. Lower is slower, with the same reach.
-- **`SWAY_SPREAD`**: how differently neighbors sway. Smaller moves them more in step, like a breeze.
+- **`SWAY_SPREAD`**: how differently neighbors sway. Smaller moves them more in step, like air currents: at 0.06, nearby snowflakes mostly move together while distant ones go their own way. Much higher (like 0.3) and each one wobbles on its own.
 - **`DRIFT_SPEED`**: how fast the whole grid slides along the canvas's diagonal, in pixels per frame, so that the top-left corner travels exactly to the bottom-right corner at any canvas size. Finished snowflakes keep moving. It can't be negative, because new rows and columns are only added at the top and left.
 
 ### Colors
@@ -75,6 +75,8 @@ Space is split into square cells, and each particle is filed in the cell it sits
 - Spread the snowflakes out more evenly (`CROWDING`): a grid spot is less likely to get a snowflake when more of its six neighbors have one, and more likely when fewer do.
 - Shortened the comments in the code and moved the full explanations of the settings and of how it works into this README.
 - New color palette with a cool, vintage feel: a deep, slightly muted blue background with a hint of purple, with snowflakes in five even steps from very light cream to very light blue, all equally likely. Replaces the linen background and the greens, brick red, and black.
+- Made the sway smoother across the grid (`SWAY_SPREAD` from 0.3 to 0.06), so nearby snowflakes move together as if carried by air currents.
+- Sped up the drift by about half (`DRIFT_SPEED` from 0.42 to 0.65).
 
 ## License
 

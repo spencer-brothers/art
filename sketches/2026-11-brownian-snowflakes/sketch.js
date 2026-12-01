@@ -21,8 +21,8 @@ const GROW_CHANCE = 0.025;        // chance per frame that a snowflake adds a pa
 // Movement
 const SWAY = 2;                   // farthest sway, in snowflake radii
 const SWAY_SPEED = 0.0015;        // how fast the sway changes, per frame
-const SWAY_SPREAD = 0.3;          // smaller = neighbors sway more in step
-const DRIFT_SPEED = 0.42;         // pixels per frame along the diagonal (0 or more)
+const SWAY_SPREAD = 0.06;         // smaller = neighbors sway more in step
+const DRIFT_SPEED = 0.65;         // pixels per frame along the diagonal (0 or more)
 
 // Colors
 const BACKGROUND = '#2C5594';     // deep, slightly muted blue, with a hint of purple
