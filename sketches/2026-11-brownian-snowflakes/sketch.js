@@ -18,10 +18,10 @@ const SNOWFLAKE_CHANCE = 0.35;    // chance that a grid spot gets a snowflake
 const CROWDING = 0.3;             // how much neighbors change that chance (0 = not at all)
 const GROW_CHANCE = 0.02;         // chance per frame that a snowflake adds a particle
 const GROW_VARIATION = 0.4;       // slower by this much at the top left, faster at the bottom right
-const FADE_PARTICLES = 2;         // fade-in time, as the average time to add this many particles
+const FADE_PARTICLES = 0.25;         // fade-in time, as the average time to add this many particles
 
 // Movement
-const SWAY = 3;                   // farthest sway, in snowflake radii
+const SWAY = 1.5;                   // farthest sway, in snowflake radii
 const SWAY_SPEED = 0.002;        // how fast the sway changes, per frame
 const SWAY_SPREAD = 0.2;         // smaller = neighbors sway more in step
 const DRIFT_SPEED = 0.65;         // pixels per frame along the diagonal (0 or more)
