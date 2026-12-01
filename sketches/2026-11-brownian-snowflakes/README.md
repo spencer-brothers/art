@@ -3,6 +3,33 @@
 - Based on: Coding Challenge 127: Brownian Motion Snowflake by Daniel Shiffman (The Coding Train), https://thecodingtrain.com/CodingChallenges/127-brownian-snowflake.html
 - My p5.js editor copy: https://editor.p5js.org/sabrothers01/sketches/FFaQ1wwkH
 
+## Settings
+
+All settings are at the top of `sketch.js`. The analysis page has its own settings and isn't affected by these.
+
+### Grid
+- **`GRID_COUNT`**: how many snowflakes fit along the canvas's shorter side: columns across the width of a tall canvas, or rows down the height of a wide one. The honeycomb grid then fills the longer side. Rows are √3/2 of the column spacing apart and odd rows shift by half a space, so every spot is the same distance from its six neighbors.
+
+### Snowflake shape
+- **`SCALE_LOG_MIN`**, **`SCALE_LOG_MAX`**: the range of particle scales. The particle scale, s, is a particle's radius as a fraction of its snowflake's radius, so snowflakes keep the same amount of detail when `GRID_COUNT` changes. It's set on the same scale as the analysis page, −log₁₀(s): higher values mean smaller particles and more detail. 1.33 is s ≈ 0.047, and 1.56 is s ≈ 0.028. Each snowflake's value comes from Perlin noise at its column and row, so it never changes and neighbors are similar.
+- **`SCALE_NOISE_SCALE`**: how quickly the particle scale changes from one snowflake to the next. Smaller means bigger, smoother patches.
+- **`JITTER`**: how far wandering particles jiggle sideways each step, in particle radii (the original was 1.5). Lower makes straighter, spikier arms, and higher makes fuzzier ones. The same for every snowflake.
+
+### How many, and how fast they grow
+- **`SNOWFLAKE_CHANCE`**: the chance that a grid spot gets a snowflake. The other spots stay empty.
+- **`CROWDING`**: how much a spot's six neighbors change that chance. Of the neighbors already decided, the sketch compares how many are snowflakes with how many it would expect: chance = `SNOWFLAKE_CHANCE` + `CROWDING` × (expected − actual). Fewer snowflakes nearby raises the chance, and more lowers it, without changing the overall amount much. 0 means neighbors don't matter; higher spreads the snowflakes out more evenly.
+- **`GROW_CHANCE`**: each frame, the chance that a snowflake adds a particle. At 0.025 (2.5%), snowflakes grow about 40 times slower than one particle per frame, and at different moments. It doesn't change the frame rate.
+
+### Movement
+- **`SWAY`**: the farthest a snowflake can wander from its spot, in snowflake radii. It follows Perlin noise that changes over time, and only moves where the snowflake is drawn. p5's noise mostly stays near the middle of its range, so most snowflakes wander much less than this. Big values let snowflakes cross each other.
+- **`SWAY_SPEED`**: how fast the sway changes, per frame. Lower is slower, with the same reach.
+- **`SWAY_SPREAD`**: how differently neighbors sway. Smaller moves them more in step, like a breeze.
+- **`DRIFT_SPEED`**: how fast the whole grid slides along the canvas's diagonal, in pixels per frame, so that the top-left corner travels exactly to the bottom-right corner at any canvas size. Finished snowflakes keep moving. It can't be negative, because new rows and columns are only added at the top and left.
+
+### Colors
+- **`BACKGROUND`**: the background color.
+- **`PALETTE`**: the snowflake colors. Each has a weight, which is how many "tickets" it gets in a random draw: a color with weight 3 is picked three times as often as one with weight 1. The percentages in the comments have to be updated by hand.
+
 ## My changes
 
 - Updated `index.html` to use p5.js 1.11.1 (the original used 0.7.2), and removed the unused `p5.dom` and `p5.sound` add-ons.
@@ -27,6 +54,7 @@
 - Only about a third of the grid spots get a snowflake (35%), picked at random (`SNOWFLAKE_CHANCE`); the rest stay empty.
 - Made the sway much wider and slower (`SWAY` = 2, `SWAY_SPEED` = 0.0015): snowflakes can now slowly wander up to 2 times their radius from their spot.
 - Spread the snowflakes out more evenly (`CROWDING`): a grid spot is less likely to get a snowflake when more of its six neighbors have one, and more likely when fewer do.
+- Shortened the comments in `sketch.js` and moved the full explanations of the settings into this README.
 
 ## License
 
