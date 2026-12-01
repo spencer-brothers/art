@@ -1,5 +1,5 @@
+// Based on Daniel Shiffman's sketch,
 // Coding Challenge 127: Brownian Motion Snowflake
-// Daniel Shiffman
 // https://thecodingtrain.com/CodingChallenges/127-brownian-snowflake.html
 // https://youtu.be/XUA8UREROYE
 // The settings are explained in README.md.
@@ -27,7 +27,8 @@ const SWAY_SPREAD = 0.2;         // smaller = neighbors sway more in step
 const DRIFT_SPEED = 0.65;         // pixels per frame along the diagonal (0 or more)
 
 // Colors
-const BACKGROUND = '#2C5594';     // deep, slightly muted blue, with a hint of purple
+const BACKGROUND_TOP = '#2C5594';     // deep, slightly muted blue, with a hint of purple
+const BACKGROUND_BOTTOM = '#243B6E';  // the same blue, darker and a touch warmer
 const PALETTE = [   // higher weight = more common
   { color: '#FBF6E9', weight: 1 },   // very light cream
   { color: '#F2F2EC', weight: 1 },   // cream, barely cooled
@@ -160,7 +161,6 @@ function addSnowflake(col, row) {
   let s = new Snowflake(spotX(col, row), spotY(row), radius, pickColor(), particleScale, JITTER);
   s.col = col;
   s.row = row;
-  s.fadeFrom = BACKGROUND;
   s.fadeFrames = FADE_PARTICLES / GROW_CHANCE;
   snowflakes.push(s);
 }
@@ -229,8 +229,22 @@ function smoothNoise(x, y, z) {
   return n;
 }
 
+// Fill the canvas with the background gradient
+function drawBackground() {
+  let gradient = drawingContext.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, BACKGROUND_TOP);
+  gradient.addColorStop(1, BACKGROUND_BOTTOM);
+  drawingContext.fillStyle = gradient;
+  drawingContext.fillRect(0, 0, width, height);
+}
+
+// The background's color at a height on the canvas
+function backgroundAt(y) {
+  return lerpColor(color(BACKGROUND_TOP), color(BACKGROUND_BOTTOM), constrain(y / height, 0, 1));
+}
+
 function render() {
-  background(BACKGROUND);
+  drawBackground();
 
   let t = frame * SWAY_SPEED;
   let visible = [];
@@ -245,6 +259,7 @@ function render() {
     let reach = SWAY * s.radius;
     s.swayX = (nx - 0.5) * 2 * reach;
     s.swayY = (ny - 0.5) * 2 * reach;
+    s.fadeFrom = backgroundAt(s.y + s.swayY);
     visible.push(s);
   }
 

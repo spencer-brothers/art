@@ -33,7 +33,7 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 - **`DRIFT_SPEED`**: how fast the whole grid slides along the canvas's diagonal, in pixels per frame, so that the top-left corner travels exactly to the bottom-right corner at any canvas size. Finished snowflakes keep moving. It can't be negative, because new rows and columns are only added at the top and left.
 
 ### Colors
-- **`BACKGROUND`**: the background color.
+- **`BACKGROUND_TOP`**, **`BACKGROUND_BOTTOM`**: the background blends smoothly from the first color at the top of the canvas to the second at the bottom.
 - **`PALETTE`**: the snowflake colors. Each has a weight, which is how many "tickets" it gets in a random draw: a color with weight 3 is picked three times as often as one with weight 1.
 
 ### Recording
@@ -50,7 +50,7 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 - **Snapping.** When a particle touches the snowflake, it snaps next to the closest particle it's touching. There are 6 possible spots, at multiples of 60°, with centers √3 (about 1.73) particle radii apart so the circles overlap a little. It tries the spot closest to the angle it hit from first, and skips any that are taken or outside the slice, where they'd land on a mirrored copy. Anything closer than half the spacing counts as taken. If no spot works, the particle is dropped. The very first particle goes exactly at the center, so every snowflake's hexagonal grid starts there.
 - **Finishing.** When a new particle can't move at all, there's no room left and the snowflake is done. It stops growing but keeps moving with the grid.
 - **What's drawn.** Only stuck particles are drawn. The next particle, waiting at its starting spot, is hidden. The sway only shifts where the snowflake is drawn, so it doesn't affect growth.
-- **Fading in.** A new particle starts in the background color and blends evenly into the snowflake's color over `FADE_PARTICLES` / `GROW_CHANCE` frames. Because particles overlap, one in the background color would look like a bite out of whatever is behind it, so every snowflake's fading particles are drawn first, newest at the bottom, and the finished ones on top. Fading is off on the analysis page.
+- **Fading in.** A new particle starts in the background color (the gradient's color at its snowflake's height) and blends evenly into the snowflake's color over `FADE_PARTICLES` / `GROW_CHANCE` frames. Because particles overlap, one in the background color would look like a bite out of whatever is behind it, so every snowflake's fading particles are drawn first, newest at the bottom, and the finished ones on top. Fading is off on the analysis page.
 - **Stats.** Each snowflake counts its updates, total wandering steps, and dropped particles for the analysis page. The art doesn't use them.
 
 ### Finding nearby particles (`spatial-grid.js`)
@@ -99,6 +99,7 @@ Space is split into square cells, and each particle is filed in the cell it sits
 - Snowflakes grow a little slower near the top left and a little faster near the bottom right (`GROW_VARIATION`), with the same average speed over the canvas.
 - Added video recording (`capture.js`): press V to download a 20-second, 1080 × 1920 MP4 for a story, starting with the first snowflakes forming.
 - Smoothed the sway so the snowflakes glide instead of jiggling: it only uses the biggest layer of the noise.
+- Made the background a gradient, from the deep blue at the top to a slightly darker, warmer blue at the bottom (`BACKGROUND_TOP`, `BACKGROUND_BOTTOM`).
 
 ## License
 
