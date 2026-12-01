@@ -35,7 +35,7 @@ const GROW_CHANCE = 0.1;
 // Sway: each snowflake drifts gently around its spot, following Perlin noise
 // that moves over time. The noise is read at the snowflake's grid position,
 // so neighbors sway together, like a breeze moving across the grid.
-const SWAY = 0.04;          // how far, as a fraction of the snowflake's radius
+const SWAY = 0.08;          // how far, as a fraction of the snowflake's radius
 const SWAY_SPEED = 0.004;   // how fast the sway changes, per frame
 const SWAY_SPREAD = 0.3;    // how differently neighbors sway (smaller = more in step)
 

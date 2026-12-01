@@ -96,7 +96,8 @@ class Snowflake {
   }
 
   showParticles() {
-    this.current.show(this.color);
+    // this.current (the next particle, waiting at the tip) isn't drawn, so there
+    // are no floating dots at the snowflake's end points
     for (let p of this.particles) {
       p.show(this.color);
     }

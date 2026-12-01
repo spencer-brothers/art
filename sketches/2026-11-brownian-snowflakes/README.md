@@ -21,6 +21,7 @@
 - Slowed growth down about 10 times (`GROW_CHANCE`): each frame, every snowflake has a 10% chance of adding a particle, so snowflakes grow at different moments instead of all together. The sketch still draws at full speed, so later animation stays smooth.
 - Particle scale now comes from static Perlin noise at each snowflake's grid position, anywhere from 1.33 to 1.56 on the log scale (`SCALE_LOG_MIN`, `SCALE_LOG_MAX`, `SCALE_NOISE_SCALE`), instead of changing from left to right. It's fixed for each snowflake and lines up with the grid, so there are soft patches of chunkier and finer snowflakes. Jitter stays the same (1.83) for every snowflake.
 - Added sway (`SWAY`, `SWAY_SPEED`, `SWAY_SPREAD`): each snowflake drifts gently around its spot, following Perlin noise that moves over time, read at its grid position so neighbors sway together like a breeze. Only where it's drawn moves; growth isn't affected. The sketch now keeps drawing after the snowflakes finish growing, so the sway continues.
+- Hid the floating dots at the snowflakes' end points: the next particle, waiting at its starting spot, is no longer drawn.
 
 ## License
 
