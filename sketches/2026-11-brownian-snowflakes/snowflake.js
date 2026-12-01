@@ -5,33 +5,31 @@
 
 class Snowflake {
 
-  // x, y: where the center of the snowflake is drawn on the canvas
-  // radius: how far from the center new particles start (the snowflake's max size)
-  // col: the color every particle in this snowflake is drawn with
-  // particleScale: particle radius as a fraction of the snowflake's radius
-  // jitter: how far particles jiggle sideways each step, in particle radii
+  // x, y: center; radius: maximum size; col: color
   constructor(x, y, radius, col, particleScale, jitter) {
     this.x = x;
     this.y = y;
     this.radius = radius;
-    this.particleR = radius * particleScale;   // particle size grows with the snowflake
+    this.particleR = radius * particleScale;
     this.jitter = jitter;
     this.color = col;
-    this.particles = [];   // particles that have stuck to the snowflake (for drawing)
-    // The same particles filed by location, for fast "what's nearby?" checks.
-    // Cells are 2 particle radii wide: the farthest distance we ever check.
-    this.grid = new SpatialGrid(this.particleR * 2);
+    this.particles = [];   // stuck particles, for drawing
+    this.grid = new SpatialGrid(this.particleR * 2);   // the same particles, for fast lookups
     this.current = new Particle(this.radius, 0, this.particleR, this.jitter);
     this.done = false;
 
-    // Stats, for the analysis page (the art doesn't use these)
-    this.updates = 0;   // how many times update() ran: frames to finish in the art
-    this.steps = 0;     // total wandering steps taken by all particles
-    this.dropped = 0;   // particles thrown away because they had no free spot
+    // Fading in (off unless the sketch sets these)
+    this.age = 0;            // frames since it was created
+    this.fadeFrames = 0;     // how long a new particle takes to fade in
+    this.fadeFrom = null;    // color it fades in from
+
+    // Stats for the analysis page
+    this.updates = 0;   // times update() ran
+    this.steps = 0;     // wandering steps by all particles
+    this.dropped = 0;   // particles with no free spot
   }
 
-  // Let the current particle wander until it hits the edge of the
-  // center or sticks to another particle, then start a new one.
+  // Let the current particle wander until it sticks, then start a new one
   update() {
     if (this.done) return;
     this.updates++;
@@ -43,7 +41,7 @@ class Snowflake {
     }
     this.steps += count;
 
-    // If a particle doesn't move at all, there's no room left: we're done
+    // A particle that can't move means there's no room left
     if (count == 0) {
       this.done = true;
       return;
@@ -51,16 +49,13 @@ class Snowflake {
 
     let hit = this.current.intersects(this.grid);
     if (hit) {
-      // Snap onto the hexagonal grid next to the particle it hit.
-      // If there's no free spot, drop this particle and try a new one.
       if (this.current.snapTo(hit, this.grid)) {
         this.addParticle(this.current);
       } else {
         this.dropped++;
       }
     } else {
-      // It reached the center without hitting anything (the very first
-      // particle). Put it exactly at the center so the grid starts there.
+      // The first particle goes exactly at the center
       this.current.pos.set(0, 0);
       this.addParticle(this.current);
     }
@@ -68,35 +63,62 @@ class Snowflake {
     this.current = new Particle(this.radius, 0, this.particleR, this.jitter);
   }
 
-  // Add a stuck particle to both the drawing list and the spatial grid
   addParticle(p) {
+    p.born = this.age;
     this.particles.push(p);
     this.grid.add(p);
   }
 
-  // Draw all particles 12 times (6 rotations, each mirrored) for symmetry
-  show() {
+  // How far a particle has faded in, from 0 (background color) to 1 (snowflake color)
+  fade(p) {
+    if (this.fadeFrames == 0) return 1;
+    return constrain((this.age - p.born) / this.fadeFrames, 0, 1);
+  }
+
+  // Draw the whole snowflake, offset by dx, dy
+  show(dx = 0, dy = 0) {
+    this.showFading(dx, dy);
+    this.showSolid(dx, dy);
+  }
+
+  // Draw the particles still fading in, newest first so they don't cover older ones
+  showFading(dx = 0, dy = 0) {
+    let fading = [];
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      let amount = this.fade(this.particles[i]);
+      if (amount == 1) break;   // everything before this one is older
+      let col = lerpColor(color(this.fadeFrom), color(this.color), amount);
+      fading.push({ particle: this.particles[i], col: col });
+    }
+    for (let f of fading) this.showCopies(dx, dy, () => f.particle.show(f.col));
+  }
+
+  // Draw the particles that have finished fading in
+  showSolid(dx = 0, dy = 0) {
+    this.showCopies(dx, dy, () => {
+      for (let p of this.particles) {
+        if (this.fade(p) < 1) break;   // everything after this one is newer
+        p.show(this.color);
+      }
+    });
+  }
+
+  // Draw something 12 times (6 rotations, mirrored), offset by dx, dy
+  showCopies(dx, dy, drawSlice) {
     push();
-    translate(this.x, this.y);
+    translate(this.x + dx, this.y + dy);
     rotate(PI / 6);
 
     for (let i = 0; i < 6; i++) {
       rotate(PI / 3);
-      this.showParticles();
+      drawSlice();
 
       push();
       scale(1, -1);
-      this.showParticles();
+      drawSlice();
       pop();
     }
 
     pop();
-  }
-
-  showParticles() {
-    this.current.show(this.color);
-    for (let p of this.particles) {
-      p.show(this.color);
-    }
   }
 }

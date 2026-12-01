@@ -1,38 +1,48 @@
+// Based on Daniel Shiffman's sketch,
 // Coding Challenge 127: Brownian Motion Snowflake
-// Daniel Shiffman
 // https://thecodingtrain.com/CodingChallenges/127-brownian-snowflake.html
 // https://youtu.be/XUA8UREROYE
+// The settings are explained in README.md.
 
-// How many snowflakes fit along the canvas's shorter side: columns
-// across the width if it's a tall canvas, rows down the height if it's
-// a wide one. The grid then keeps going to fill the longer side.
-const GRID_COUNT = 6;
+// Grid
+const GRID_COUNT = 9;             // snowflakes along the canvas's shorter side
 
-// Particle radius as a fraction of the snowflake's radius. Because it's a
-// fraction, snowflakes keep the same look and detail when GRID_COUNT changes.
-// It shrinks from left to right, so snowflakes on the right have smaller
-// particles and more detail.
-const PARTICLE_SCALE_LEFT = 0.035;
-const PARTICLE_SCALE_RIGHT = 0.008;
+// Snowflake shape
+const SCALE_LOG_MIN = 1.33;       // chunkiest particle scale, as -log10(s)
+const SCALE_LOG_MAX = 1.56;       // finest particle scale, as -log10(s)
+const SCALE_NOISE_SCALE = 0.35;   // smaller = bigger patches of similar snowflakes
+const JITTER = 1.83;              // sideways jiggle per step, in particle radii
 
-// How far particles jiggle sideways each step, in particle radii
-// (the original was 1.5). It shrinks from top to bottom, so snowflakes
-// near the bottom wander less and grow straighter, spikier arms.
-const JITTER_TOP = 1.5;
-const JITTER_BOTTOM = 0.5;
+// How many, and how fast they grow
+const SNOWFLAKE_CHANCE = 0.45;    // chance that a grid spot gets a snowflake
+const CROWDING = 0.3;             // how much neighbors change that chance (0 = not at all)
+const GROW_CHANCE = 0.02;         // chance per frame that a snowflake adds a particle
+const GROW_VARIATION = 0.4;       // slower by this much at the top left, faster at the bottom right
+const FADE_PARTICLES = 0.25;         // fade-in time, as the average time to add this many particles
 
-// Colors (hex codes, like in CSS)
-const BACKGROUND = '#ECE4D4';   // linen / oat
+// Movement
+const SWAY = 1.5;                   // farthest sway, in snowflake radii
+const SWAY_SPEED = 0.002;        // how fast the sway changes, per frame
+const SWAY_SPREAD = 0.4;         // smaller = neighbors sway more in step
+const DRIFT_SPEED = 0.9;         // pixels per frame along the diagonal (0 or more)
 
-// Each color has a weight: how many "tickets" it gets in the random draw.
-// A color with weight 3 is picked three times as often as one with weight 1.
-const PALETTE = [
-  { color: '#94A27F', weight: 2 },   // dusty sage  (20%)
-  { color: '#71815B', weight: 2 },   // moss        (20%)
-  { color: '#52603F', weight: 2 },   // deep moss   (20%)
-  { color: '#9B3A2C', weight: 3 },   // brick red   (30%)
-  { color: '#1C1B19', weight: 1 },   // black       (10%)
+// Colors
+const BACKGROUND_TOP = '#2C5594';     // deep, slightly muted blue, with a hint of purple
+const BACKGROUND_BOTTOM = '#243B6E';  // the same blue, darker and a touch warmer
+const PALETTE = [   // higher weight = more common
+  { color: '#FBF6E9', weight: 1 },   // very light cream
+  { color: '#F2F2EC', weight: 1 },   // cream, barely cooled
+  { color: '#EAEEEE', weight: 1 },   // soft white
+  { color: '#E2EBF0', weight: 1 },   // blue-tinted white
+  { color: '#D9E7F3', weight: 1 },   // very light blue
 ];
+
+// Recording (press V): a 1080 x 1920 vertical video, for stories
+const RECORD_WIDTH = 1080;        // in pixels (must be even)
+const RECORD_HEIGHT = 1920;       // in pixels (must be even)
+const RECORD_SECONDS = 20;        // length of the video
+const RECORD_FPS = 30;            // frames per second (60 must divide evenly by it)
+const RECORD_BITRATE = 12000000;  // quality, in bits per second
 
 // Pick a random color from PALETTE, using the weights
 function pickColor() {
@@ -48,66 +58,217 @@ function pickColor() {
 }
 
 let snowflakes = [];
+let spots = new Map();      // every grid spot decided so far: true = snowflake, false = empty
+
+let spacing, rowGap;        // distance between columns and between rows
+let radius;                 // size of each snowflake
+let extent;                 // farthest a snowflake can reach from its spot
+let driftX, driftY;         // how far the whole grid has moved
+let frame;                  // frames since the grid was built
+let firstRow, lastRow;      // the rows and columns that exist right now
+let firstCol, lastCol;      // (numbers go negative as new ones are added)
+
+const NOISE_OFFSET = 2000;  // p5's noise mirrors below 0, so read it far from there
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
+  buildGrid();
+}
 
-  // Isometric (hexagonal) grid: every other row shifts right by half a
-  // space, and rows sit closer together (sqrt(3)/2 of the spacing), so
-  // each snowflake is the same distance from all six of its neighbors.
+// Start a new grid that fits the canvas
+function buildGrid() {
+  snowflakes = [];
+  spots = new Map();
+  driftX = 0;
+  driftY = 0;
+  frame = 0;
+
+  // Honeycomb grid: rows are closer together than columns
   let rowRatio = sqrt(3) / 2;
-  let spacing, rowGap;
   if (width <= height) {
-    // Tall (or square) canvas: fit GRID_COUNT columns across the width
+    // Tall canvas: fit GRID_COUNT columns across
     spacing = width / GRID_COUNT;
     rowGap = spacing * rowRatio;
   } else {
-    // Wide canvas: fit GRID_COUNT rows down the height
+    // Wide canvas: fit GRID_COUNT rows down
     rowGap = height / GRID_COUNT;
     spacing = rowGap / rowRatio;
   }
 
-  // Make each snowflake a bit smaller than the spacing so they don't touch
-  let radius = spacing * 0.45;
+  radius = spacing * 0.45;
 
-  // Start one row and one column off the canvas and keep going until we're
-  // past the far edges. Snowflakes along the edges get cut off, so the
-  // pattern looks like it keeps going forever.
-  for (let row = -1; row * rowGap - radius < height; row++) {
-    let y = row * rowGap;   // row 0 sits right on the top edge
-    let shift = (abs(row) % 2 == 1) ? spacing / 2 : 0;   // odd rows shift right
+  // Radius, plus sway, plus the width of a particle
+  extent = radius * (1 + SWAY + 2 * pow(10, -SCALE_LOG_MIN));
 
-    for (let col = -1; col * spacing - radius < width; col++) {
-      let x = col * spacing + spacing / 2 + shift;
+  // Fill the canvas, starting one row and one column outside it
+  firstRow = -1;
+  firstCol = -1;
+  lastRow = ceil((height + extent) / rowGap);
+  lastCol = ceil((width + extent) / spacing);
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let col = firstCol; col <= lastCol; col++) addSnowflake(col, row);
+  }
+}
 
-      // Skip snowflakes that would be completely off the canvas
-      if (x + radius < 0 || x - radius > width) continue;
-      if (y + radius < 0 || y - radius > height) continue;
+// Where a grid spot is on the canvas right now
+function spotX(col, row) {
+  let shift = (abs(row) % 2 == 1) ? spacing / 2 : 0;   // odd rows shift right
+  return col * spacing + spacing / 2 + shift + driftX;
+}
 
-      // Blend the settings based on where this snowflake is on the canvas.
-      // constrain() keeps the cut-off edge snowflakes within the range.
-      let across = constrain(x / width, 0, 1);   // 0 = left edge, 1 = right edge
-      let down = constrain(y / height, 0, 1);    // 0 = top edge, 1 = bottom edge
-      let particleScale = lerp(PARTICLE_SCALE_LEFT, PARTICLE_SCALE_RIGHT, across);
-      let jitter = lerp(JITTER_TOP, JITTER_BOTTOM, down);
+function spotY(row) {
+  return row * rowGap + driftY;   // row 0 starts right on the top edge
+}
 
-      snowflakes.push(new Snowflake(x, y, radius, pickColor(), particleScale, jitter));
-    }
+// A grid spot's name in the spots map
+function spotKey(col, row) {
+  return col + ',' + row;
+}
+
+// Chance of a snowflake at a grid spot: lower if it has more neighbors than expected
+function spotChance(col, row) {
+  // Which columns touch depends on whether this row is shifted
+  let left = (abs(row) % 2 == 1) ? col : col - 1;
+  let neighbors = [
+    [col - 1, row], [col + 1, row],
+    [left, row - 1], [left + 1, row - 1],
+    [left, row + 1], [left + 1, row + 1],
+  ];
+
+  let decided = 0, filled = 0;
+  for (let [c, r] of neighbors) {
+    let spot = spots.get(spotKey(c, r));
+    if (spot === undefined) continue;   // not decided yet
+    decided++;
+    if (spot) filled++;
+  }
+
+  let expected = decided * SNOWFLAKE_CHANCE;
+  return constrain(SNOWFLAKE_CHANCE + CROWDING * (expected - filled), 0, 1);
+}
+
+// Maybe create a snowflake at a grid spot
+function addSnowflake(col, row) {
+  let filled = random() < spotChance(col, row);
+  spots.set(spotKey(col, row), filled);
+  if (!filled) return;   // leave this spot empty
+
+  // Particle scale from noise (mostly 0.3 to 0.7, stretched to the full range)
+  let n = noise(col * SCALE_NOISE_SCALE + NOISE_OFFSET, row * SCALE_NOISE_SCALE + NOISE_OFFSET);
+  let t = constrain(map(n, 0.3, 0.7, 0, 1), 0, 1);
+  let particleScale = pow(10, -lerp(SCALE_LOG_MIN, SCALE_LOG_MAX, t));   // s = 10^-(log value)
+
+  let s = new Snowflake(spotX(col, row), spotY(row), radius, pickColor(), particleScale, JITTER);
+  s.col = col;
+  s.row = row;
+  s.fadeFrames = FADE_PARTICLES / GROW_CHANCE;
+  snowflakes.push(s);
+}
+
+// Chance that a snowflake at (x, y) grows this frame (the canvas averages GROW_CHANCE)
+function growChance(x, y) {
+  let across = constrain((x / width + y / height) / 2, 0, 1);   // 0 = top left, 1 = bottom right
+  return GROW_CHANCE * (1 + GROW_VARIATION * (2 * across - 1));
+}
+
+// Add rows and columns before they enter the canvas, and remove them after they leave
+function refreshGrid() {
+  while (spotY(firstRow) + extent > 0) {
+    firstRow--;
+    for (let col = firstCol; col <= lastCol; col++) addSnowflake(col, firstRow);
+  }
+
+  // Odd rows enter first (row 1 is odd)
+  while (spotX(firstCol, 1) + extent > 0) {
+    firstCol--;
+    for (let row = firstRow; row <= lastRow; row++) addSnowflake(firstCol, row);
+  }
+
+  while (spotY(lastRow) - extent > height) {
+    snowflakes = snowflakes.filter(s => s.row != lastRow);
+    for (let col = firstCol; col <= lastCol; col++) spots.delete(spotKey(col, lastRow));
+    lastRow--;
+  }
+
+  // Even rows leave last (row 0 is even)
+  while (spotX(lastCol, 0) - extent > width) {
+    snowflakes = snowflakes.filter(s => s.col != lastCol);
+    for (let row = firstRow; row <= lastRow; row++) spots.delete(spotKey(lastCol, row));
+    lastCol--;
   }
 }
 
 function draw() {
-  background(BACKGROUND);
+  step();
+  render();
+}
 
-  let allDone = true;
+// Move and grow everything by one frame
+function step() {
+  frame++;
+
+  // Drift along the canvas's diagonal
+  let diagonal = sqrt(width * width + height * height);
+  driftX += DRIFT_SPEED * width / diagonal;
+  driftY += DRIFT_SPEED * height / diagonal;
+  refreshGrid();
+
   for (let s of snowflakes) {
-    s.update();
-    s.show();
-    if (!s.done) allDone = false;
+    s.age++;
+    s.x = spotX(s.col, s.row);
+    s.y = spotY(s.row);
+    if (random() < growChance(s.x, s.y)) s.update();
+  }
+}
+
+// Perlin noise with only its biggest, smoothest layer (0 to 1)
+function smoothNoise(x, y, z) {
+  noiseDetail(1, 0.5);
+  let n = 2 * noise(x, y, z);   // one layer only reaches 0.5
+  noiseDetail(4, 0.5);          // p5's normal setting
+  return n;
+}
+
+// Fill the canvas with the background gradient
+function drawBackground() {
+  let gradient = drawingContext.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, BACKGROUND_TOP);
+  gradient.addColorStop(1, BACKGROUND_BOTTOM);
+  drawingContext.fillStyle = gradient;
+  drawingContext.fillRect(0, 0, width, height);
+}
+
+// The background's color at a height on the canvas
+function backgroundAt(y) {
+  return lerpColor(color(BACKGROUND_TOP), color(BACKGROUND_BOTTOM), constrain(y / height, 0, 1));
+}
+
+function render() {
+  drawBackground();
+
+  let t = frame * SWAY_SPEED;
+  let visible = [];
+  for (let s of snowflakes) {
+    // Don't draw snowflakes that are off the canvas
+    if (s.x + extent < 0 || s.x - extent > width) continue;
+    if (s.y + extent < 0 || s.y - extent > height) continue;
+
+    // Sway: x and y read different parts of the noise
+    let nx = smoothNoise(s.col * SWAY_SPREAD + NOISE_OFFSET, s.row * SWAY_SPREAD + NOISE_OFFSET, t);
+    let ny = smoothNoise(s.col * SWAY_SPREAD + NOISE_OFFSET + 500, s.row * SWAY_SPREAD + NOISE_OFFSET + 500, t);
+    let reach = SWAY * s.radius;
+    s.swayX = (nx - 0.5) * 2 * reach;
+    s.swayY = (ny - 0.5) * 2 * reach;
+    s.fadeFrom = backgroundAt(s.y + s.swayY);
+    visible.push(s);
   }
 
-  if (allDone) {
-    noLoop();
-    console.log('all snowflakes completed');
-  }
+  // Draw all the fading particles first, so they never cover finished ones
+  for (let s of visible) s.showFading(s.swayX, s.swayY);
+  for (let s of visible) s.showSolid(s.swayX, s.swayY);
+}
+
+// V: record a video
+function keyPressed() {
+  if (key.toLowerCase() == 'v' && !keyIsDown(CONTROL) && !keyIsDown(91) && !keyIsDown(93)) recordVideo();   // but not Ctrl+V or Cmd+V
 }
