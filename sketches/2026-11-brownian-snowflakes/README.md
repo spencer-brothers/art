@@ -30,6 +30,25 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 - **`BACKGROUND`**: the background color.
 - **`PALETTE`**: the snowflake colors. Each has a weight, which is how many "tickets" it gets in a random draw: a color with weight 3 is picked three times as often as one with weight 1. The percentages in the comments have to be updated by hand.
 
+## How it works
+
+### Growing a snowflake (`snowflake.js`, `particle.js`)
+- **One slice, drawn 12 times.** Particles only exist in a 30° slice (0 to π/6). The snowflake draws that slice 12 times, as 6 rotations that are each mirrored, which gives it its symmetry.
+- **Wandering.** Each new particle starts at the snowflake's radius and takes steps: half its own radius inward, plus a random sideways jiggle of up to `JITTER` times its radius. The original used fixed steps of 1 and 3 pixels with a particle radius of 2. Scaling the steps with the particle makes the wandering look the same at any size. If a step leaves the slice, the particle is moved back to the slice's edge.
+- **Snapping.** When a particle touches the snowflake, it snaps next to the closest particle it's touching. There are 6 possible spots, at multiples of 60°, with centers √3 (about 1.73) particle radii apart so the circles overlap a little. It tries the spot closest to the angle it hit from first, and skips any that are taken or outside the slice, where they'd land on a mirrored copy. Anything closer than half the spacing counts as taken. If no spot works, the particle is dropped. The very first particle goes exactly at the center, so every snowflake's hexagonal grid starts there.
+- **Finishing.** When a new particle can't move at all, there's no room left and the snowflake is done. It stops growing but keeps moving with the grid.
+- **What's drawn.** Only stuck particles are drawn. The next particle, waiting at its starting spot, is hidden. The sway only shifts where the snowflake is drawn, so it doesn't affect growth.
+- **Stats.** Each snowflake counts its updates, total wandering steps, and dropped particles for the analysis page. The art doesn't use them.
+
+### Finding nearby particles (`spatial-grid.js`)
+Space is split into square cells, and each particle is filed in the cell it sits in. To find particles near a point, only that point's cell and the 8 cells around it are checked, instead of every particle in the snowflake. The cells are 2 particle radii wide, the farthest distance ever searched, so those 9 cells always contain everything close enough to matter. Distances are compared squared, which skips a slow square root.
+
+### The endless grid (`sketch.js`)
+- **Positions.** The sketch keeps track of how far the whole grid has drifted, and works out each snowflake's position from its row and column. Those numbers go negative as rows and columns are added.
+- **Adding and removing.** As soon as the first row or column starts to enter the canvas, another is added behind it, completely out of sight. Once the last one is completely off the canvas, it's removed. A snowflake's reach includes its sway and the width of a particle. Odd rows are shifted right, so they're the first to enter from the left, and even rows are the last to leave on the right.
+- **Off the canvas.** Snowflakes outside the canvas keep growing but aren't drawn.
+- **Noise.** p5's noise mirrors itself below 0, so it's read 2000 units away (`NOISE_OFFSET`) to keep the negative rows and columns from repeating the pattern backward. It also mostly stays between 0.3 and 0.7, so for the particle scale that band is stretched over the whole range. The sway reads x and y from different parts of the noise so they move independently.
+
 ## My changes
 
 - Updated `index.html` to use p5.js 1.11.1 (the original used 0.7.2), and removed the unused `p5.dom` and `p5.sound` add-ons.
@@ -54,7 +73,7 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 - Only about a third of the grid spots get a snowflake (35%), picked at random (`SNOWFLAKE_CHANCE`); the rest stay empty.
 - Made the sway much wider and slower (`SWAY` = 2, `SWAY_SPEED` = 0.0015): snowflakes can now slowly wander up to 2 times their radius from their spot.
 - Spread the snowflakes out more evenly (`CROWDING`): a grid spot is less likely to get a snowflake when more of its six neighbors have one, and more likely when fewer do.
-- Shortened the comments in `sketch.js` and moved the full explanations of the settings into this README.
+- Shortened the comments in the code and moved the full explanations of the settings and of how it works into this README.
 
 ## License
 

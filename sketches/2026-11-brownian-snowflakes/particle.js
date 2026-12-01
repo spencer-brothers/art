@@ -5,9 +5,7 @@
 
 class Particle {
 
-  // radius, angle: where the particle starts
-  // r: the particle's own radius
-  // jitter: how far it jiggles sideways each step, in particle radii
+  // radius, angle: starting position; r: the particle's own radius
   constructor(radius, angle, r, jitter) {
     this.pos = p5.Vector.fromAngle(angle);
     this.pos.mult(radius);
@@ -16,12 +14,12 @@ class Particle {
   }
 
   update() {
-    // Step sizes are based on the particle's size (the original used 1 and 3
-    // pixels with a radius of 2), so the wandering looks the same at any scale.
+    // Step inward and jiggle sideways, in proportion to its size
     this.pos.x -= this.r / 2;
     let side = this.jitter * this.r;
     this.pos.y += random(-side, side);
 
+    // Stay inside the 30-degree slice
     let angle = this.pos.heading();
     angle = constrain(angle, 0, PI/6);
     let magnitude = this.pos.mag();
@@ -30,24 +28,19 @@ class Particle {
   }
 
   show(col) {
-    fill(col);       // solid color, no transparency
+    fill(col);
     noStroke();
     ellipse(this.pos.x, this.pos.y, this.r * 2);
   }
 
-  // Returns the closest particle this one is touching, or null if none.
-  // (null counts as "false" in an if or while, so this still works as a yes/no check.)
-  // `grid` is the snowflake's SpatialGrid, so only nearby particles are checked.
+  // The closest particle this one is touching, or null
   intersects(grid) {
     return grid.closest(this.pos, this.r * 2);
   }
 
-  // Snap this particle so its center is sqrt(3) radii from the center of `other`, at an angle that is
-  // a multiple of PI/3 (0, 60, 120, ... degrees). That puts every particle on
-  // a hexagonal (isometric) grid. Tries the angle closest to where the particle
-  // actually hit first. Returns false if no spot works.
+  // Snap to the nearest free hexagonal spot around `other` (false if there isn't one)
   snapTo(other, grid) {
-    let gap = this.r * sqrt(3);   // center-to-center distance (about 1.73 radii), so the circles overlap a little
+    let gap = this.r * sqrt(3);   // distance between centers
     let hitAngle = atan2(this.pos.y - other.pos.y, this.pos.x - other.pos.x);
 
     // The 6 possible spots around `other`
@@ -56,8 +49,7 @@ class Particle {
       let a = k * PI / 3;
       spots.push({
         pos: createVector(other.pos.x + gap * cos(a), other.pos.y + gap * sin(a)),
-        // how far this angle is from the hit angle, wrapped to 0..PI
-        off: abs(atan2(sin(a - hitAngle), cos(a - hitAngle)))
+        off: abs(atan2(sin(a - hitAngle), cos(a - hitAngle)))   // angle from where it hit
       });
     }
     spots.sort((s1, s2) => s1.off - s2.off);
@@ -76,16 +68,13 @@ class Particle {
   }
 }
 
-// True if `pos` is inside the 0 to PI/6 slice the particles grow in.
-// The snowflake draws this slice 12 times, so spots outside it would
-// land on top of a mirrored copy. (The small 0.001 allows for rounding.)
+// True if `pos` is inside the 30-degree slice (0.001 allows for rounding)
 function inWedge(pos) {
   let a = pos.heading();
   return a >= -0.001 && a <= PI / 6 + 0.001;
 }
 
-// True if a particle in the snowflake is already sitting at `pos`.
-// `gap` is the hexagonal grid spacing; anything closer than half of it counts as the same spot.
+// True if a particle is already sitting at `pos`
 function isTaken(pos, grid, gap) {
   return grid.closest(pos, gap / 2) != null;
 }
