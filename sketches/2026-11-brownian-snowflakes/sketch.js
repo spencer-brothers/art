@@ -39,6 +39,11 @@ const SWAY = 0.08;          // how far, as a fraction of the snowflake's radius
 const SWAY_SPEED = 0.004;   // how fast the sway changes, per frame
 const SWAY_SPREAD = 0.3;    // how differently neighbors sway (smaller = more in step)
 
+// Drift: every snowflake moves along the canvas's diagonal, whether or not it's
+// done growing, so a point that starts in the top-left corner ends up exactly in
+// the bottom-right corner, whatever the canvas's size or shape.
+const DRIFT_SPEED = 0.42;   // pixels per frame, along the diagonal (0 or more)
+
 // Colors (hex codes, like in CSS)
 const BACKGROUND = '#ECE4D4';   // linen / oat
 
@@ -67,6 +72,17 @@ function pickColor() {
 
 let snowflakes = [];
 
+let spacing, rowGap;        // distance between columns and between rows
+let radius;                 // size of each snowflake
+let extent;                 // farthest a snowflake can reach from its spot
+let driftX = 0, driftY = 0; // how far the whole grid has moved
+let firstRow, lastRow;      // the rows and columns that exist right now
+let firstCol, lastCol;      // (numbers go negative as new ones are added)
+
+// Perlin noise mirrors itself below 0, and row and column numbers go negative,
+// so noise is read this far from 0 to keep the pattern from repeating backward
+const NOISE_OFFSET = 2000;
+
 function setup() {
   createCanvas(windowWidth, windowHeight);
 
@@ -74,7 +90,6 @@ function setup() {
   // space, and rows sit closer together (sqrt(3)/2 of the spacing), so
   // each snowflake is the same distance from all six of its neighbors.
   let rowRatio = sqrt(3) / 2;
-  let spacing, rowGap;
   if (width <= height) {
     // Tall (or square) canvas: fit GRID_COUNT columns across the width
     spacing = width / GRID_COUNT;
@@ -86,50 +101,103 @@ function setup() {
   }
 
   // Make each snowflake a bit smaller than the spacing so they don't touch
-  let radius = spacing * 0.45;
+  radius = spacing * 0.45;
+
+  // Its radius, plus the sway, plus a little for the width of a particle
+  extent = radius * (1 + SWAY + 2 * pow(10, -SCALE_LOG_MIN));
 
   // Start one row and one column off the canvas and keep going until we're
-  // past the far edges. Snowflakes along the edges get cut off, so the
-  // pattern looks like it keeps going forever.
-  for (let row = -1; row * rowGap - radius < height; row++) {
-    let y = row * rowGap;   // row 0 sits right on the top edge
-    let shift = (abs(row) % 2 == 1) ? spacing / 2 : 0;   // odd rows shift right
+  // past the far edges
+  firstRow = -1;
+  firstCol = -1;
+  lastRow = ceil((height + extent) / rowGap);
+  lastCol = ceil((width + extent) / spacing);
+  for (let row = firstRow; row <= lastRow; row++) {
+    for (let col = firstCol; col <= lastCol; col++) addSnowflake(col, row);
+  }
+}
 
-    for (let col = -1; col * spacing - radius < width; col++) {
-      let x = col * spacing + spacing / 2 + shift;
+// Where a grid spot is on the canvas right now
+function spotX(col, row) {
+  let shift = (abs(row) % 2 == 1) ? spacing / 2 : 0;   // odd rows shift right
+  return col * spacing + spacing / 2 + shift + driftX;
+}
 
-      // Skip snowflakes that would be completely off the canvas
-      if (x + radius < 0 || x - radius > width) continue;
-      if (y + radius < 0 || y - radius > height) continue;
+function spotY(row) {
+  return row * rowGap + driftY;   // row 0 starts right on the top edge
+}
 
-      // Particle scale from static Perlin noise at this snowflake's grid
-      // position. p5's noise mostly stays between 0.3 and 0.7, so that band
-      // is stretched to cover the whole range.
-      let n = noise(col * SCALE_NOISE_SCALE, row * SCALE_NOISE_SCALE);
-      let t = constrain(map(n, 0.3, 0.7, 0, 1), 0, 1);
-      let particleScale = pow(10, -lerp(SCALE_LOG_MIN, SCALE_LOG_MAX, t));   // s = 10^-(log value)
+// Create the snowflake at a grid spot
+function addSnowflake(col, row) {
+  // Particle scale from static Perlin noise at this snowflake's grid
+  // position. p5's noise mostly stays between 0.3 and 0.7, so that band
+  // is stretched to cover the whole range.
+  let n = noise(col * SCALE_NOISE_SCALE + NOISE_OFFSET, row * SCALE_NOISE_SCALE + NOISE_OFFSET);
+  let t = constrain(map(n, 0.3, 0.7, 0, 1), 0, 1);
+  let particleScale = pow(10, -lerp(SCALE_LOG_MIN, SCALE_LOG_MAX, t));   // s = 10^-(log value)
 
-      let s = new Snowflake(x, y, radius, pickColor(), particleScale, JITTER);
-      s.col = col;   // grid position, for the sway noise
-      s.row = row;
-      snowflakes.push(s);
-    }
+  let s = new Snowflake(spotX(col, row), spotY(row), radius, pickColor(), particleScale, JITTER);
+  s.col = col;   // grid position, for the drift and the sway noise
+  s.row = row;
+  snowflakes.push(s);
+}
+
+// Keep the grid going forever: as soon as the first row or column starts to
+// enter the canvas, add another one behind it, and once the last row or column
+// is completely off the canvas, remove it
+function refreshGrid() {
+  while (spotY(firstRow) + extent > 0) {
+    firstRow--;
+    for (let col = firstCol; col <= lastCol; col++) addSnowflake(col, firstRow);
+  }
+
+  // Odd rows are shifted right, so they're the first to enter (row 1 is odd)
+  while (spotX(firstCol, 1) + extent > 0) {
+    firstCol--;
+    for (let row = firstRow; row <= lastRow; row++) addSnowflake(firstCol, row);
+  }
+
+  while (spotY(lastRow) - extent > height) {
+    snowflakes = snowflakes.filter(s => s.row != lastRow);
+    lastRow--;
+  }
+
+  // Even rows aren't shifted, so they're the last to leave (row 0 is even)
+  while (spotX(lastCol, 0) - extent > width) {
+    snowflakes = snowflakes.filter(s => s.col != lastCol);
+    lastCol--;
   }
 }
 
 function draw() {
   background(BACKGROUND);
 
+  // Drift from the top-left corner toward the bottom-right corner: across and
+  // down in the same proportion as the canvas's width and height
+  let diagonal = sqrt(width * width + height * height);
+  driftX += DRIFT_SPEED * width / diagonal;
+  driftY += DRIFT_SPEED * height / diagonal;
+  refreshGrid();
+
   let t = frameCount * SWAY_SPEED;
   for (let s of snowflakes) {
     if (random() < GROW_CHANCE) s.update();   // about 10% of snowflakes grow each frame
 
+    // Move with the grid, whether or not it's done growing
+    s.x = spotX(s.col, s.row);
+    s.y = spotY(s.row);
+
+    // Completely off the canvas right now: no need to draw it
+    if (s.x + extent < 0 || s.x - extent > width) continue;
+    if (s.y + extent < 0 || s.y - extent > height) continue;
+
     // Sway: two noise values (x and y, read far apart so they move
     // independently) turned into an offset of up to SWAY x radius
-    let nx = noise(s.col * SWAY_SPREAD, s.row * SWAY_SPREAD, t);
-    let ny = noise(s.col * SWAY_SPREAD + 500, s.row * SWAY_SPREAD + 500, t);
+    let nx = noise(s.col * SWAY_SPREAD + NOISE_OFFSET, s.row * SWAY_SPREAD + NOISE_OFFSET, t);
+    let ny = noise(s.col * SWAY_SPREAD + NOISE_OFFSET + 500, s.row * SWAY_SPREAD + NOISE_OFFSET + 500, t);
     let reach = SWAY * s.radius;
     s.show((nx - 0.5) * 2 * reach, (ny - 0.5) * 2 * reach);
   }
-  // (The sketch keeps drawing after growth finishes, so the sway continues.)
+  // (The sketch keeps drawing after growth finishes, so the drift
+  // and sway continue.)
 }
