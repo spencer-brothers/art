@@ -25,7 +25,7 @@
 - Added drift (`DRIFT_SPEED`): every snowflake moves continuously along the canvas's diagonal, whether or not it has finished growing, so a point that starts in the top-left corner ends up in the bottom-right corner at any canvas size.
 - The drift goes on forever: as the first row or column starts to enter the canvas, a new one is added behind it, out of sight, and the last row or column is removed once it's completely off the canvas.
 - Only about a third of the grid spots get a snowflake (35%), picked at random (`SNOWFLAKE_CHANCE`); the rest stay empty.
-- Made the sway much wider (`SWAY` = 1.2): snowflakes can now wander up to 1.2 times their radius from their spot.
+- Made the sway much wider and slower (`SWAY` = 2, `SWAY_SPEED` = 0.0015): snowflakes can now slowly wander up to 2 times their radius from their spot.
 - Spread the snowflakes out more evenly (`CROWDING`): a grid spot is less likely to get a snowflake when more of its six neighbors have one, and more likely when fewer do.
 
 ## License
