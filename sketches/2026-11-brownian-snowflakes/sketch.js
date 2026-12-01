@@ -25,13 +25,13 @@ const SWAY_SPREAD = 0.3;          // smaller = neighbors sway more in step
 const DRIFT_SPEED = 0.42;         // pixels per frame along the diagonal (0 or more)
 
 // Colors
-const BACKGROUND = '#ECE4D4';     // linen / oat
+const BACKGROUND = '#2C5594';     // deep, slightly muted blue, with a hint of purple
 const PALETTE = [   // higher weight = more common
-  { color: '#94A27F', weight: 2 },   // dusty sage  (20%)
-  { color: '#71815B', weight: 2 },   // moss        (20%)
-  { color: '#52603F', weight: 2 },   // deep moss   (20%)
-  { color: '#9B3A2C', weight: 3 },   // brick red   (30%)
-  { color: '#1C1B19', weight: 1 },   // black       (10%)
+  { color: '#FBF6E9', weight: 1 },   // very light cream
+  { color: '#F2F2EC', weight: 1 },   // cream, barely cooled
+  { color: '#EAEEEE', weight: 1 },   // soft white
+  { color: '#E2EBF0', weight: 1 },   // blue-tinted white
+  { color: '#D9E7F3', weight: 1 },   // very light blue
 ];
 
 // Pick a random color from PALETTE, using the weights
