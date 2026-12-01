@@ -18,7 +18,9 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 ### How many, and how fast they grow
 - **`SNOWFLAKE_CHANCE`**: the chance that a grid spot gets a snowflake. The other spots stay empty.
 - **`CROWDING`**: how much a spot's six neighbors change that chance. Of the neighbors already decided, the sketch compares how many are snowflakes with how many it would expect: chance = `SNOWFLAKE_CHANCE` + `CROWDING` × (expected − actual). Fewer snowflakes nearby raises the chance, and more lowers it, without changing the overall amount much. 0 means neighbors don't matter; higher spreads the snowflakes out more evenly.
-- **`GROW_CHANCE`**: each frame, the chance that a snowflake adds a particle. At 0.025 (2.5%), snowflakes grow about 40 times slower than one particle per frame, and at different moments. It doesn't change the frame rate.
+- **`GROW_CHANCE`**: each frame, the chance that a snowflake adds a particle. At 0.02 (2%), snowflakes grow about 50 times slower than one particle per frame, and at different moments. It doesn't change the frame rate.
+- **`GROW_VARIATION`**: how much the growth speed changes along the canvas's diagonal. At 0.4, a snowflake in the top-left corner has a chance 40% below `GROW_CHANCE` (0.6 times), one in the middle has exactly `GROW_CHANCE`, and one in the bottom-right corner has 40% above it (1.4 times). The change is even, so the average over the canvas stays at `GROW_CHANCE`. Use 0 (no change) to 1 (no growth at all in the top-left corner).
+- **`FADE_PARTICLES`**: how long a new particle takes to fade from the background color to its snowflake's color, measured as the average time to add this many particles. At 2, with a `GROW_CHANCE` of 0.02, that's 2 / 0.02 = 100 frames, or about 1.7 seconds at 60 frames per second. 0 turns fading off.
 
 ### Movement
 - **`SWAY`**: the farthest a snowflake can wander from its spot, in snowflake radii. It follows Perlin noise that changes over time, and only moves where the snowflake is drawn. p5's noise mostly stays near the middle of its range, so most snowflakes wander much less than this. Big values let snowflakes cross each other.
@@ -38,6 +40,7 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 - **Snapping.** When a particle touches the snowflake, it snaps next to the closest particle it's touching. There are 6 possible spots, at multiples of 60°, with centers √3 (about 1.73) particle radii apart so the circles overlap a little. It tries the spot closest to the angle it hit from first, and skips any that are taken or outside the slice, where they'd land on a mirrored copy. Anything closer than half the spacing counts as taken. If no spot works, the particle is dropped. The very first particle goes exactly at the center, so every snowflake's hexagonal grid starts there.
 - **Finishing.** When a new particle can't move at all, there's no room left and the snowflake is done. It stops growing but keeps moving with the grid.
 - **What's drawn.** Only stuck particles are drawn. The next particle, waiting at its starting spot, is hidden. The sway only shifts where the snowflake is drawn, so it doesn't affect growth.
+- **Fading in.** A new particle starts in the background color and blends evenly into the snowflake's color over `FADE_PARTICLES` / `GROW_CHANCE` frames. Because particles overlap, one in the background color would look like a bite out of whatever is behind it, so every snowflake's fading particles are drawn first, newest at the bottom, and the finished ones on top. Fading is off on the analysis page.
 - **Stats.** Each snowflake counts its updates, total wandering steps, and dropped particles for the analysis page. The art doesn't use them.
 
 ### Finding nearby particles (`spatial-grid.js`)
@@ -64,19 +67,21 @@ Space is split into square cells, and each particle is filed in the cell it sits
 - Arranged the snowflakes on an isometric (hexagonal) grid instead of a square one: every other row shifts over by half a space, so each snowflake sits evenly between its neighbors, like a honeycomb.
 - Made the grid run past the edges of the canvas, so the snowflakes along the edges are cut off and the pattern looks like it repeats forever. The number of rows now fills the canvas automatically.
 - Narrowed the settings using the analysis results: jitter is now the same for every snowflake (`JITTER` = 1.83), and the particle scale is set on the analysis page's log scale, −log₁₀(s), from 1.33 on the left to 1.56 on the right (`SCALE_LOG_LEFT`, `SCALE_LOG_RIGHT`; s ≈ 0.047 to 0.028), spaced evenly on that scale.
-- Slowed growth down about 40 times (`GROW_CHANCE`): each frame, every snowflake has a 2.5% chance of adding a particle, so snowflakes grow at different moments instead of all together. The sketch still draws at full speed, so later animation stays smooth.
+- Slowed growth down about 50 times (`GROW_CHANCE`): each frame, every snowflake has a 2% chance of adding a particle, so snowflakes grow at different moments instead of all together. The sketch still draws at full speed, so later animation stays smooth.
 - Particle scale now comes from static Perlin noise at each snowflake's grid position, anywhere from 1.33 to 1.56 on the log scale (`SCALE_LOG_MIN`, `SCALE_LOG_MAX`, `SCALE_NOISE_SCALE`), instead of changing from left to right. It's fixed for each snowflake and lines up with the grid, so there are soft patches of chunkier and finer snowflakes. Jitter stays the same (1.83) for every snowflake.
 - Added sway (`SWAY`, `SWAY_SPEED`, `SWAY_SPREAD`): each snowflake drifts gently around its spot, following Perlin noise that moves over time, read at its grid position so neighbors sway together like a breeze. Only where it's drawn moves; growth isn't affected. The sketch now keeps drawing after the snowflakes finish growing, so the sway continues.
 - Hid the floating dots at the snowflakes' end points: the next particle, waiting at its starting spot, is no longer drawn.
 - Added drift (`DRIFT_SPEED`): every snowflake moves continuously along the canvas's diagonal, whether or not it has finished growing, so a point that starts in the top-left corner ends up in the bottom-right corner at any canvas size.
 - The drift goes on forever: as the first row or column starts to enter the canvas, a new one is added behind it, out of sight, and the last row or column is removed once it's completely off the canvas.
 - Only about a third of the grid spots get a snowflake (35%), picked at random (`SNOWFLAKE_CHANCE`); the rest stay empty.
-- Made the sway much wider and slower (`SWAY` = 2, `SWAY_SPEED` = 0.0015): snowflakes can now slowly wander up to 2 times their radius from their spot.
+- Made the sway much wider and slower (`SWAY` = 2, `SWAY_SPEED` = 0.002): snowflakes can now slowly wander up to 2 times their radius from their spot.
 - Spread the snowflakes out more evenly (`CROWDING`): a grid spot is less likely to get a snowflake when more of its six neighbors have one, and more likely when fewer do.
 - Shortened the comments in the code and moved the full explanations of the settings and of how it works into this README.
 - New color palette with a cool, vintage feel: a deep, slightly muted blue background with a hint of purple, with snowflakes in five even steps from very light cream to very light blue, all equally likely. Replaces the linen background and the greens, brick red, and black.
 - Made the sway smoother across the grid (`SWAY_SPREAD` from 0.3 to 0.06), so nearby snowflakes move together as if carried by air currents.
 - Sped up the drift by about half (`DRIFT_SPEED` from 0.42 to 0.65).
+- New particles fade in from the background color instead of popping in (`FADE_PARTICLES`), so the growth looks less blocky.
+- Snowflakes grow a little slower near the top left and a little faster near the bottom right (`GROW_VARIATION`), with the same average speed over the canvas.
 
 ## License
 

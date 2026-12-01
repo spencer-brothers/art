@@ -16,11 +16,13 @@ const JITTER = 1.83;              // sideways jiggle per step, in particle radii
 // How many, and how fast they grow
 const SNOWFLAKE_CHANCE = 0.35;    // chance that a grid spot gets a snowflake
 const CROWDING = 0.3;             // how much neighbors change that chance (0 = not at all)
-const GROW_CHANCE = 0.025;        // chance per frame that a snowflake adds a particle
+const GROW_CHANCE = 0.02;         // chance per frame that a snowflake adds a particle
+const GROW_VARIATION = 0.4;       // slower by this much at the top left, faster at the bottom right
+const FADE_PARTICLES = 2;         // fade-in time, as the average time to add this many particles
 
 // Movement
 const SWAY = 2;                   // farthest sway, in snowflake radii
-const SWAY_SPEED = 0.0015;        // how fast the sway changes, per frame
+const SWAY_SPEED = 0.002;        // how fast the sway changes, per frame
 const SWAY_SPREAD = 0.06;         // smaller = neighbors sway more in step
 const DRIFT_SPEED = 0.65;         // pixels per frame along the diagonal (0 or more)
 
@@ -140,7 +142,15 @@ function addSnowflake(col, row) {
   let s = new Snowflake(spotX(col, row), spotY(row), radius, pickColor(), particleScale, JITTER);
   s.col = col;
   s.row = row;
+  s.fadeFrom = BACKGROUND;
+  s.fadeFrames = FADE_PARTICLES / GROW_CHANCE;
   snowflakes.push(s);
+}
+
+// Chance that a snowflake at (x, y) grows this frame (the canvas averages GROW_CHANCE)
+function growChance(x, y) {
+  let across = constrain((x / width + y / height) / 2, 0, 1);   // 0 = top left, 1 = bottom right
+  return GROW_CHANCE * (1 + GROW_VARIATION * (2 * across - 1));
 }
 
 // Add rows and columns before they enter the canvas, and remove them after they leave
@@ -180,11 +190,12 @@ function draw() {
   refreshGrid();
 
   let t = frameCount * SWAY_SPEED;
+  let visible = [];
   for (let s of snowflakes) {
-    if (random() < GROW_CHANCE) s.update();
-
+    s.age++;
     s.x = spotX(s.col, s.row);
     s.y = spotY(s.row);
+    if (random() < growChance(s.x, s.y)) s.update();
 
     // Don't draw snowflakes that are off the canvas
     if (s.x + extent < 0 || s.x - extent > width) continue;
@@ -194,6 +205,12 @@ function draw() {
     let nx = noise(s.col * SWAY_SPREAD + NOISE_OFFSET, s.row * SWAY_SPREAD + NOISE_OFFSET, t);
     let ny = noise(s.col * SWAY_SPREAD + NOISE_OFFSET + 500, s.row * SWAY_SPREAD + NOISE_OFFSET + 500, t);
     let reach = SWAY * s.radius;
-    s.show((nx - 0.5) * 2 * reach, (ny - 0.5) * 2 * reach);
+    s.swayX = (nx - 0.5) * 2 * reach;
+    s.swayY = (ny - 0.5) * 2 * reach;
+    visible.push(s);
   }
+
+  // Draw all the fading particles first, so they never cover finished ones
+  for (let s of visible) s.showFading(s.swayX, s.swayY);
+  for (let s of visible) s.showSolid(s.swayX, s.swayY);
 }
