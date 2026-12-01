@@ -21,9 +21,9 @@ const GROW_VARIATION = 0.4;       // slower by this much at the top left, faster
 const FADE_PARTICLES = 2;         // fade-in time, as the average time to add this many particles
 
 // Movement
-const SWAY = 2;                   // farthest sway, in snowflake radii
+const SWAY = 3;                   // farthest sway, in snowflake radii
 const SWAY_SPEED = 0.002;        // how fast the sway changes, per frame
-const SWAY_SPREAD = 0.06;         // smaller = neighbors sway more in step
+const SWAY_SPREAD = 0.2;         // smaller = neighbors sway more in step
 const DRIFT_SPEED = 0.65;         // pixels per frame along the diagonal (0 or more)
 
 // Colors
@@ -35,6 +35,13 @@ const PALETTE = [   // higher weight = more common
   { color: '#E2EBF0', weight: 1 },   // blue-tinted white
   { color: '#D9E7F3', weight: 1 },   // very light blue
 ];
+
+// Recording (press V): a 1080 x 1920 vertical video, for stories
+const RECORD_WIDTH = 1080;        // in pixels (must be even)
+const RECORD_HEIGHT = 1920;       // in pixels (must be even)
+const RECORD_SECONDS = 20;        // length of the video
+const RECORD_FPS = 30;            // frames per second (60 must divide evenly by it)
+const RECORD_BITRATE = 12000000;  // quality, in bits per second
 
 // Pick a random color from PALETTE, using the weights
 function pickColor() {
@@ -55,7 +62,8 @@ let spots = new Map();      // every grid spot decided so far: true = snowflake,
 let spacing, rowGap;        // distance between columns and between rows
 let radius;                 // size of each snowflake
 let extent;                 // farthest a snowflake can reach from its spot
-let driftX = 0, driftY = 0; // how far the whole grid has moved
+let driftX, driftY;         // how far the whole grid has moved
+let frame;                  // frames since the grid was built
 let firstRow, lastRow;      // the rows and columns that exist right now
 let firstCol, lastCol;      // (numbers go negative as new ones are added)
 
@@ -63,6 +71,16 @@ const NOISE_OFFSET = 2000;  // p5's noise mirrors below 0, so read it far from t
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
+  buildGrid();
+}
+
+// Start a new grid that fits the canvas
+function buildGrid() {
+  snowflakes = [];
+  spots = new Map();
+  driftX = 0;
+  driftY = 0;
+  frame = 0;
 
   // Honeycomb grid: rows are closer together than columns
   let rowRatio = sqrt(3) / 2;
@@ -181,7 +199,13 @@ function refreshGrid() {
 }
 
 function draw() {
-  background(BACKGROUND);
+  step();
+  render();
+}
+
+// Move and grow everything by one frame
+function step() {
+  frame++;
 
   // Drift along the canvas's diagonal
   let diagonal = sqrt(width * width + height * height);
@@ -189,21 +213,35 @@ function draw() {
   driftY += DRIFT_SPEED * height / diagonal;
   refreshGrid();
 
-  let t = frameCount * SWAY_SPEED;
-  let visible = [];
   for (let s of snowflakes) {
     s.age++;
     s.x = spotX(s.col, s.row);
     s.y = spotY(s.row);
     if (random() < growChance(s.x, s.y)) s.update();
+  }
+}
 
+// Perlin noise with only its biggest, smoothest layer (0 to 1)
+function smoothNoise(x, y, z) {
+  noiseDetail(1, 0.5);
+  let n = 2 * noise(x, y, z);   // one layer only reaches 0.5
+  noiseDetail(4, 0.5);          // p5's normal setting
+  return n;
+}
+
+function render() {
+  background(BACKGROUND);
+
+  let t = frame * SWAY_SPEED;
+  let visible = [];
+  for (let s of snowflakes) {
     // Don't draw snowflakes that are off the canvas
     if (s.x + extent < 0 || s.x - extent > width) continue;
     if (s.y + extent < 0 || s.y - extent > height) continue;
 
     // Sway: x and y read different parts of the noise
-    let nx = noise(s.col * SWAY_SPREAD + NOISE_OFFSET, s.row * SWAY_SPREAD + NOISE_OFFSET, t);
-    let ny = noise(s.col * SWAY_SPREAD + NOISE_OFFSET + 500, s.row * SWAY_SPREAD + NOISE_OFFSET + 500, t);
+    let nx = smoothNoise(s.col * SWAY_SPREAD + NOISE_OFFSET, s.row * SWAY_SPREAD + NOISE_OFFSET, t);
+    let ny = smoothNoise(s.col * SWAY_SPREAD + NOISE_OFFSET + 500, s.row * SWAY_SPREAD + NOISE_OFFSET + 500, t);
     let reach = SWAY * s.radius;
     s.swayX = (nx - 0.5) * 2 * reach;
     s.swayY = (ny - 0.5) * 2 * reach;
@@ -213,4 +251,9 @@ function draw() {
   // Draw all the fading particles first, so they never cover finished ones
   for (let s of visible) s.showFading(s.swayX, s.swayY);
   for (let s of visible) s.showSolid(s.swayX, s.swayY);
+}
+
+// V: record a video
+function keyPressed() {
+  if (key.toLowerCase() == 'v' && !keyIsDown(CONTROL) && !keyIsDown(91) && !keyIsDown(93)) recordVideo();   // but not Ctrl+V or Cmd+V
 }

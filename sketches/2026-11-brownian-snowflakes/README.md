@@ -3,6 +3,10 @@
 - Based on: Coding Challenge 127: Brownian Motion Snowflake by Daniel Shiffman (The Coding Train), https://thecodingtrain.com/CodingChallenges/127-brownian-snowflake.html
 - My p5.js editor copy: https://editor.p5js.org/sabrothers01/sketches/FFaQ1wwkH
 
+## Controls
+
+- **V:** record a 20-second vertical video (1080 × 1920) for a story, from the first snowflakes forming, and download it as an MP4. Progress shows in the browser tab's title. Keep the tab open and in front until it's done, then move the file into the `output/` folder.
+
 ## Settings
 
 All settings are at the top of `sketch.js`. The analysis page has its own settings and isn't affected by these.
@@ -23,7 +27,7 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 - **`FADE_PARTICLES`**: how long a new particle takes to fade from the background color to its snowflake's color, measured as the average time to add this many particles. At 2, with a `GROW_CHANCE` of 0.02, that's 2 / 0.02 = 100 frames, or about 1.7 seconds at 60 frames per second. 0 turns fading off.
 
 ### Movement
-- **`SWAY`**: the farthest a snowflake can wander from its spot, in snowflake radii. It follows Perlin noise that changes over time, and only moves where the snowflake is drawn. p5's noise mostly stays near the middle of its range, so most snowflakes wander much less than this. Big values let snowflakes cross each other.
+- **`SWAY`**: the farthest a snowflake can wander from its spot, in snowflake radii. It follows Perlin noise that changes over time, and only moves where the snowflake is drawn. The noise mostly stays near the middle of its range, so most snowflakes wander less than this. Big values let snowflakes cross each other.
 - **`SWAY_SPEED`**: how fast the sway changes, per frame. Lower is slower, with the same reach.
 - **`SWAY_SPREAD`**: how differently neighbors sway. Smaller moves them more in step, like air currents: at 0.06, nearby snowflakes mostly move together while distant ones go their own way. Much higher (like 0.3) and each one wobbles on its own.
 - **`DRIFT_SPEED`**: how fast the whole grid slides along the canvas's diagonal, in pixels per frame, so that the top-left corner travels exactly to the bottom-right corner at any canvas size. Finished snowflakes keep moving. It can't be negative, because new rows and columns are only added at the top and left.
@@ -31,6 +35,12 @@ All settings are at the top of `sketch.js`. The analysis page has its own settin
 ### Colors
 - **`BACKGROUND`**: the background color.
 - **`PALETTE`**: the snowflake colors. Each has a weight, which is how many "tickets" it gets in a random draw: a color with weight 3 is picked three times as often as one with weight 1.
+
+### Recording
+- **`RECORD_WIDTH`**, **`RECORD_HEIGHT`**: the video's size in pixels, both even numbers (H.264 requires it). 1080 × 1920 is the 9:16 size for stories and reels.
+- **`RECORD_SECONDS`**: the video's length.
+- **`RECORD_FPS`**: the video's frames per second. 60 has to divide evenly by it (like 20, 30, or 60). It doesn't change the snowflakes' speed or the live sketch.
+- **`RECORD_BITRATE`**: quality, in bits per second. 12,000,000 is up to about 30 MB for 20 seconds. Lower it for smaller files.
 
 ## How it works
 
@@ -50,7 +60,12 @@ Space is split into square cells, and each particle is filed in the cell it sits
 - **Positions.** The sketch keeps track of how far the whole grid has drifted, and works out each snowflake's position from its row and column. Those numbers go negative as rows and columns are added.
 - **Adding and removing.** As soon as the first row or column starts to enter the canvas, another is added behind it, completely out of sight. Once the last one is completely off the canvas, it's removed. A snowflake's reach includes its sway and the width of a particle. Odd rows are shifted right, so they're the first to enter from the left, and even rows are the last to leave on the right.
 - **Off the canvas.** Snowflakes outside the canvas keep growing but aren't drawn.
-- **Noise.** p5's noise mirrors itself below 0, so it's read 2000 units away (`NOISE_OFFSET`) to keep the negative rows and columns from repeating the pattern backward. It also mostly stays between 0.3 and 0.7, so for the particle scale that band is stretched over the whole range. The sway reads x and y from different parts of the noise so they move independently.
+- **Noise.** p5's noise mirrors itself below 0, so it's read 2000 units away (`NOISE_OFFSET`) to keep the negative rows and columns from repeating the pattern backward. It also mostly stays between 0.3 and 0.7, so for the particle scale that band is stretched over the whole range. The sway reads x and y from different parts of the noise so they move independently. p5 normally adds up four layers of noise, each finer than the last, and the fine ones make the snowflakes quiver, so the sway only uses the biggest layer.
+
+### Recording (`capture.js`)
+- **Frame by frame.** The video is made one frame at a time, so it plays smoothly however slowly the sketch runs. The sketch is built for 60 steps per second, so a 30 frames per second video takes 2 steps per frame and moves at the same speed. Each frame goes to the browser's built-in H.264 encoder (WebCodecs), and the mp4-muxer library packages them into an MP4. It works in browsers that can encode H.264, like recent Chrome, Edge, and Safari; otherwise the browser console says why it couldn't record.
+- **Real speed.** The scene is shown at its real speed while it records, so recording takes about as long as the video, or longer if the computer can't keep up.
+- **A separate scene.** Recording sets the window's scene aside, builds a new grid at the video's size, and records it from the very beginning. Afterward the window's scene goes back to where it was, even if the recording fails.
 
 ## My changes
 
@@ -74,14 +89,16 @@ Space is split into square cells, and each particle is filed in the cell it sits
 - Added drift (`DRIFT_SPEED`): every snowflake moves continuously along the canvas's diagonal, whether or not it has finished growing, so a point that starts in the top-left corner ends up in the bottom-right corner at any canvas size.
 - The drift goes on forever: as the first row or column starts to enter the canvas, a new one is added behind it, out of sight, and the last row or column is removed once it's completely off the canvas.
 - Only about a third of the grid spots get a snowflake (35%), picked at random (`SNOWFLAKE_CHANCE`); the rest stay empty.
-- Made the sway much wider and slower (`SWAY` = 2, `SWAY_SPEED` = 0.002): snowflakes can now slowly wander up to 2 times their radius from their spot.
+- Made the sway much wider and slower (`SWAY` = 3, `SWAY_SPEED` = 0.002): snowflakes can now slowly wander up to 3 times their radius from their spot.
 - Spread the snowflakes out more evenly (`CROWDING`): a grid spot is less likely to get a snowflake when more of its six neighbors have one, and more likely when fewer do.
 - Shortened the comments in the code and moved the full explanations of the settings and of how it works into this README.
 - New color palette with a cool, vintage feel: a deep, slightly muted blue background with a hint of purple, with snowflakes in five even steps from very light cream to very light blue, all equally likely. Replaces the linen background and the greens, brick red, and black.
-- Made the sway smoother across the grid (`SWAY_SPREAD` from 0.3 to 0.06), so nearby snowflakes move together as if carried by air currents.
+- Made the sway smoother across the grid (`SWAY_SPREAD` from 0.3 to 0.2), so nearby snowflakes move together as if carried by air currents.
 - Sped up the drift by about half (`DRIFT_SPEED` from 0.42 to 0.65).
 - New particles fade in from the background color instead of popping in (`FADE_PARTICLES`), so the growth looks less blocky.
 - Snowflakes grow a little slower near the top left and a little faster near the bottom right (`GROW_VARIATION`), with the same average speed over the canvas.
+- Added video recording (`capture.js`): press V to download a 20-second, 1080 × 1920 MP4 for a story, starting with the first snowflakes forming.
+- Smoothed the sway so the snowflakes glide instead of jiggling: it only uses the biggest layer of the noise.
 
 ## License
 
@@ -112,3 +129,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+Video recording uses [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) v5.2.2 by Vanilagy (MIT License), loaded from the jsDelivr CDN.
