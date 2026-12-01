@@ -6,7 +6,7 @@
 // How many snowflakes fit along the canvas's shorter side: columns
 // across the width if it's a tall canvas, rows down the height if it's
 // a wide one. The grid then keeps going to fill the longer side.
-const GRID_COUNT = 6;
+const GRID_COUNT = 9;
 
 // Particle radius as a fraction of the snowflake's radius (the particle
 // scale, s). Because it's a fraction, snowflakes keep the same look and detail
@@ -26,16 +26,25 @@ const SCALE_NOISE_SCALE = 0.35;
 // (the original was 1.5). The same for every snowflake.
 const JITTER = 1.83;
 
+// How full the grid is: the chance that each grid spot gets a snowflake
+// The other spots stay empty.
+const SNOWFLAKE_CHANCE = 0.35;
+
+// How much a spot's neighbors change that chance: less likely when there are
+// more snowflakes around it than expected, more likely when there are fewer.
+// 0 = neighbors don't matter; higher = more evenly spread out.
+const CROWDING = 0.3;
+
 // Growth speed: each frame, every snowflake has a GROW_CHANCE chance of
-// adding a particle (0.1 = 10%, so on average 10x slower than every frame).
+// adding a particle (0.025 = 2.5%, so on average 40x slower than every frame).
 // Snowflakes grow at different moments, and the sketch still draws at full
 // speed, so later animation stays smooth.
-const GROW_CHANCE = 0.1;
+const GROW_CHANCE = 0.025;
 
 // Sway: each snowflake drifts gently around its spot, following Perlin noise
 // that moves over time. The noise is read at the snowflake's grid position,
 // so neighbors sway together, like a breeze moving across the grid.
-const SWAY = 0.08;          // how far, as a fraction of the snowflake's radius
+const SWAY = 1.2;          // how far, as a fraction of the snowflake's radius
 const SWAY_SPEED = 0.004;   // how fast the sway changes, per frame
 const SWAY_SPREAD = 0.3;    // how differently neighbors sway (smaller = more in step)
 
@@ -71,6 +80,7 @@ function pickColor() {
 }
 
 let snowflakes = [];
+let spots = new Map();      // every grid spot decided so far: true = snowflake, false = empty
 
 let spacing, rowGap;        // distance between columns and between rows
 let radius;                 // size of each snowflake
@@ -127,8 +137,42 @@ function spotY(row) {
   return row * rowGap + driftY;   // row 0 starts right on the top edge
 }
 
-// Create the snowflake at a grid spot
+// A grid spot's name in the spots map
+function spotKey(col, row) {
+  return col + ',' + row;
+}
+
+// The chance of a snowflake at a grid spot, based on its six neighbors. Only
+// the ones already decided count. For example, with 4 decided neighbors and a
+// SNOWFLAKE_CHANCE of 0.5, we'd expect 2 snowflakes among them; having more
+// than that lowers the chance, and having fewer raises it.
+function spotChance(col, row) {
+  // Odd rows are shifted right, so which columns touch depends on the row
+  let left = (abs(row) % 2 == 1) ? col : col - 1;
+  let neighbors = [
+    [col - 1, row], [col + 1, row],
+    [left, row - 1], [left + 1, row - 1],
+    [left, row + 1], [left + 1, row + 1],
+  ];
+
+  let decided = 0, filled = 0;
+  for (let [c, r] of neighbors) {
+    let spot = spots.get(spotKey(c, r));
+    if (spot === undefined) continue;   // not decided yet
+    decided++;
+    if (spot) filled++;
+  }
+
+  let expected = decided * SNOWFLAKE_CHANCE;
+  return constrain(SNOWFLAKE_CHANCE + CROWDING * (expected - filled), 0, 1);
+}
+
+// Maybe create a snowflake at a grid spot
 function addSnowflake(col, row) {
+  let filled = random() < spotChance(col, row);
+  spots.set(spotKey(col, row), filled);
+  if (!filled) return;   // leave this spot empty
+
   // Particle scale from static Perlin noise at this snowflake's grid
   // position. p5's noise mostly stays between 0.3 and 0.7, so that band
   // is stretched to cover the whole range.
@@ -159,12 +203,14 @@ function refreshGrid() {
 
   while (spotY(lastRow) - extent > height) {
     snowflakes = snowflakes.filter(s => s.row != lastRow);
+    for (let col = firstCol; col <= lastCol; col++) spots.delete(spotKey(col, lastRow));
     lastRow--;
   }
 
   // Even rows aren't shifted, so they're the last to leave (row 0 is even)
   while (spotX(lastCol, 0) - extent > width) {
     snowflakes = snowflakes.filter(s => s.col != lastCol);
+    for (let row = firstRow; row <= lastRow; row++) spots.delete(spotKey(lastCol, row));
     lastCol--;
   }
 }
@@ -181,7 +227,7 @@ function draw() {
 
   let t = frameCount * SWAY_SPEED;
   for (let s of snowflakes) {
-    if (random() < GROW_CHANCE) s.update();   // about 10% of snowflakes grow each frame
+    if (random() < GROW_CHANCE) s.update();   // only some snowflakes grow each frame
 
     // Move with the grid, whether or not it's done growing
     s.x = spotX(s.col, s.row);
